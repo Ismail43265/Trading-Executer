@@ -1,0 +1,118 @@
+name: PR CI
+
+on:
+  pull_request:
+    branches:
+      - devlop
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  branch-policy:
+    name: Branch Flow Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate source and target branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" = "main" ]; then
+            case "$HEAD_REF" in
+              devlop|hotfix/*)
+                echo "Allowed PR into main from '$HEAD_REF'."
+                ;;
+              *)
+                echo "::error::PRs into 'main' are only allowed from 'devlop' (or 'hotfix/*'). Target 'devlop' instead of 'main' for '$HEAD_REF'."
+                exit 1
+                ;;
+            esac
+          elif [ "$BASE_REF" = "devlop" ]; then
+            case "$HEAD_REF" in
+              feature/*|feat/*|fix/*|chore/*|hotfix/*|main)
+                echo "Allowed PR into devlop from '$HEAD_REF'."
+                ;;
+              *)
+                echo "::error::Branch '$HEAD_REF' does not match allowed prefixes (feature/*, feat/*, fix/*, chore/*, hotfix/*) for PRs into 'devlop'."
+                exit 1
+                ;;
+            esac
+          fi
+
+  frontend:
+    name: Frontend Checks
+    needs: branch-policy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Build
+        run: pnpm run build
+
+  backend:
+    name: Backend Checks
+    needs: branch-policy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/backend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and build
+        run: |
+          if [ -d src ] && find src -name '*.ts' | grep -q .; then
+            pnpm run typecheck
+            pnpm run build
+          else
+            echo "No TypeScript source files in apps/backend/src yet; skipping typecheck and build."
+          fi
+
+      - name: Run tests
+        run: pnpm test
