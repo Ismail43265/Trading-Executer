@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import { env } from "./config/env";
 import healthRoutes from "./common/middleware/health.routes";
 import { errorMiddleware } from "./common/middleware/error.middleware";
+import authRoutes from "./modules/auth/auth.routes";
 
 const app = express();
 
@@ -27,6 +28,8 @@ app.use(cookieParser());
 
 // Health check
 app.use("/health", healthRoutes);
+
+app.use("/api/v1/auth", authRoutes);
 
 // Global error handler (always near the end)
 app.use(errorMiddleware);

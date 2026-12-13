@@ -1,4 +1,4 @@
-name: Feature PR CI
+name: PR CI
 
 on:
   pull_request:
@@ -14,9 +14,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  branch-policy:
+    name: Branch Flow Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate source and target branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" = "main" ]; then
+            case "$HEAD_REF" in
+              devlop|hotfix/*)
+                echo "Allowed PR into main from '$HEAD_REF'."
+                ;;
+              *)
+                echo "::error::PRs into 'main' are only allowed from 'devlop' (or 'hotfix/*'). Target 'devlop' instead of 'main' for '$HEAD_REF'."
+                exit 1
+                ;;
+            esac
+          elif [ "$BASE_REF" = "devlop" ]; then
+            case "$HEAD_REF" in
+              feature/*|feat/*|fix/*|chore/*|hotfix/*|main)
+                echo "Allowed PR into devlop from '$HEAD_REF'."
+                ;;
+              *)
+                echo "::error::Branch '$HEAD_REF' does not match allowed prefixes (feature/*, feat/*, fix/*, chore/*, hotfix/*) for PRs into 'devlop'."
+                exit 1
+                ;;
+            esac
+          fi
+
   frontend:
     name: Frontend Checks
-    if: startsWith(github.head_ref, 'feature/') || startsWith(github.head_ref, 'feat/')
+    needs: branch-policy
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -49,7 +80,7 @@ jobs:
 
   backend:
     name: Backend Checks
-    if: startsWith(github.head_ref, 'feature/') || startsWith(github.head_ref, 'feat/')
+    needs: branch-policy
     runs-on: ubuntu-latest
     defaults:
       run:
